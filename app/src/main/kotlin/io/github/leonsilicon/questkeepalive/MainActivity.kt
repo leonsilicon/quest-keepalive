@@ -21,7 +21,7 @@ import kotlin.reflect.KMutableProperty0
  *
  * `adb shell am start -n io.github.leonsilicon.questkeepalive/.MainActivity --ez run true` runs like "Run now"
  * (extras: `--ei authorize_seconds 120`, `--ez force_tls true` to go through wireless debugging even when adbd
- * listens on TCP).
+ * listens on TCP). `adb shell am start-foreground-service -n .../.KeepaliveService` does the same without the screen.
  */
 class MainActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())

@@ -30,10 +30,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Exported only to callers holding DUMP, i.e. `adb shell am start-foreground-service` (see the README). -->
         <service
             android:name=".KeepaliveService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
+            android:exported="true"
+            android:foregroundServiceType="specialUse"
+            android:permission="android.permission.DUMP">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Re-enables adb over Wi-Fi and keeps the headset awake after it starts" />

@@ -85,11 +85,11 @@ adb logcat -s QuestKeepalive
 ```
 
 From a computer, you can also start a run, as "Run now" does (`--ez force_tls true` goes through wireless debugging
-even when adbd already listens on TCP). It opens the status screen, because Android 14 lets an app start its service
-only from the foreground or at boot:
+even when adbd already listens on TCP; `--ei authorize_seconds 120` waits for the wearer to allow the key). Only the
+shell may start the service this way (it requires the `DUMP` permission):
 
 ```sh
-adb shell am start -n io.github.leonsilicon.questkeepalive/.MainActivity --ez run true
+adb shell am start-foreground-service -n io.github.leonsilicon.questkeepalive/.KeepaliveService --es reason adb
 ```
 
 ## Security
@@ -141,8 +141,10 @@ Found on a Quest 3 (Horizon OS, Android 14):
   press **Run now**. While the prompt is open, other apps do not launch.
 - **Wi-Fi only.** Wireless debugging needs a Wi-Fi connection: no Wi-Fi at boot means no adb over TCP until one
   appears (the run waits 3 minutes for it).
-- **Android 14 limits when the app may start its service:** at boot and from the status screen. A broadcast from
-  `adb shell` cannot start it, so the adb trigger opens the status screen.
+- **Android 14 limits when the app may start its service:** at boot, after an update, from the status screen or from
+  `adb shell am start-foreground-service`. A broadcast from `adb shell` cannot start it.
+- **Guardian blocks app launches.** While Horizon OS shows a Guardian dialog (headset off the head, dark room, lost
+  tracking), it does not open apps, the status screen included. The boot run is a service and is not affected.
 
 ## Building
 
