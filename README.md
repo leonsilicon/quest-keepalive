@@ -46,8 +46,9 @@ on the headset.
 3. In the headset, open **Quest Keepalive** (Library → Unknown sources) and press **Run now**. Answer the prompts in
    the headset:
    - **"Allow USB debugging?"** for the app's own key: tick **Always allow from this computer**, then **Allow**.
-   - **"Allow wireless debugging on this network?"** (may appear now or at the first restart): choose
-     **Always allow on this network**.
+   - **"Allow wireless debugging on this network?"** (may appear now or at the first restart): tick
+     **Always allow on this network** before allowing. A plain Allow lasts only until the next restart, and then the
+     boot run waits for someone to answer the prompt again.
 
    While one of these prompts is open, Horizon OS does not launch other apps.
    Opening the app once matters: Android does not send `BOOT_COMPLETED` to an app that has never been opened, or
@@ -142,6 +143,12 @@ Found on a Quest 3 (Horizon OS, Android 14):
   until the wearer answers. Android remembers the answer per access point (BSSID), so a mesh network with several
   access points may ask once per access point. Until it is answered, the boot run waits up to 10 minutes; after that,
   press **Run now**. While the prompt is open, other apps do not launch.
+- **Captive portals.** Wireless debugging only needs the headset to be associated with the Wi-Fi network, so the
+  app works on a network with a sign-in page. But anything that needs the internet, such as Tailscale, stays offline
+  until someone signs in again after the restart, so you cannot reach port 5555 over the tailnet until then.
+- **If nobody answers the network prompt at boot,** the boot run gives up after 10 minutes. With "Re-apply when the
+  headset wakes" on, the app tries again each time the display turns on, so putting the headset on and answering the
+  prompt is enough.
 - **Wi-Fi only.** Wireless debugging needs a Wi-Fi connection: no Wi-Fi at boot means no adb over TCP until one
   appears (the run waits 3 minutes for it).
 - **Android 14 limits when the app may start its service:** at boot, after an update, from the status screen or from
