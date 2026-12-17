@@ -83,18 +83,6 @@ pub fn switch_to_tcp(device: &ADBTcpDevice, tcp_port: u16) -> Result<String, Str
     Ok(reply.trim().to_string())
 }
 
-/// Wait for adbd to listen on `port` after a restart.
-pub fn wait_listening(port: u16, timeout: Duration) -> bool {
-    let deadline = Instant::now() + timeout;
-    while Instant::now() < deadline {
-        if listening(port) {
-            return true;
-        }
-        sleep(Duration::from_millis(250));
-    }
-    false
-}
-
 /// Run `command` in a shell, returning its output and exit status.
 pub fn shell(device: &ADBTcpDevice, command: &str) -> Result<(String, Option<u8>), String> {
     let mut out = Vec::new();

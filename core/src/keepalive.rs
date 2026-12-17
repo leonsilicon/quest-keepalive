@@ -1,10 +1,11 @@
 use std::path::PathBuf;
-use std::time::Duration;
+use std::thread::sleep;
+use std::time::{Duration, Instant};
 
 use adb_client::tcp::ADBTcpDevice;
 use serde::{Deserialize, Serialize};
 
-use crate::adb::{ConnectError, connect, listening, shell, switch_to_tcp, wait_listening};
+use crate::adb::{ConnectError, connect, listening, shell, switch_to_tcp};
 use crate::key::{ensure_key, public_key_fingerprint};
 
 /// The proximity override: the headset acts as worn, so it never sleeps. Horizon OS clears it on every restart.
@@ -59,7 +60,7 @@ pub struct Report {
     pub key_trusted: Option<bool>,
     /// adbd is not in TCP mode and no TLS port was given: the app must turn wireless debugging on and call again.
     pub needs_tls: bool,
-    /// How the app reached adbd: "tcp" or "tls".
+    /// How the app reached adbd: "tcp", "tls", or "tls+tcpip" (through wireless debugging, then switched to TCP).
     pub route: Option<String>,
     /// Something listens on the TCP port after the run.
     pub tcp_listening: bool,
@@ -174,22 +175,26 @@ fn reach(options: &Options, report: &mut Report) -> Option<ADBTcpDevice> {
         }
     }
     drop(device);
-    // adbd restarts: wait for the TCP port, then connect there (the key is trusted on both).
-    if !wait_listening(options.tcp_port, Duration::from_secs(20)) {
-        report.step("reconnect_tcp", false, format!("port {} did not open", options.tcp_port));
-        return None;
-    }
-    match connect(options.tcp_port, &options.key_path, Duration::from_secs(10)) {
-        Ok(device) => {
-            report.route = Some("tcp".into());
-            report.step("reconnect_tcp", true, format!("127.0.0.1:{}", options.tcp_port));
-            Some(device)
+    // adbd answers, then restarts: the old adbd may still accept for a moment, so retry until the new one takes the
+    // key on the TCP port (the key is trusted on both).
+    let deadline = Instant::now() + Duration::from_secs(25);
+    let mut last_error = String::from("port did not open");
+    while Instant::now() < deadline {
+        sleep(Duration::from_secs(1));
+        if !listening(options.tcp_port) {
+            continue;
         }
-        Err(e) => {
-            report.step("reconnect_tcp", false, e.to_string());
-            None
+        match connect(options.tcp_port, &options.key_path, Duration::from_secs(5)) {
+            Ok(device) => {
+                report.route = Some("tls+tcpip".into());
+                report.step("reconnect_tcp", true, format!("127.0.0.1:{}", options.tcp_port));
+                return Some(device);
+            }
+            Err(e) => last_error = e.to_string(),
         }
     }
+    report.step("reconnect_tcp", false, format!("127.0.0.1:{}: {last_error}", options.tcp_port));
+    None
 }
 
 fn finish(mut report: Report, options: &Options) -> Report {
