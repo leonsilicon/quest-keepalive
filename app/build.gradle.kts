@@ -35,6 +35,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // With the release keystore present, debug builds share its signature, so a release APK installs over
+            // them as an update and keeps the app's allowed adb key.
+            signingConfigs.findByName("release")?.let { signingConfig = it }
+        }
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("release")

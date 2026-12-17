@@ -127,7 +127,22 @@ developer settings (on Quest: from the Meta Horizon phone app's developer mode s
 
 ## Limits on Horizon OS
 
-Being verified on a Quest 3 (Horizon OS, Android 14); this section lists what was found.
+Found on a Quest 3 (Horizon OS, Android 14):
+
+- **Wireless debugging works without a settings screen.** Horizon OS has no Wireless debugging page, but it honors
+  `adb_wifi_enabled=1` written with `WRITE_SECURE_SETTINGS`, and its adbd serves the TLS port and advertises it over
+  mDNS.
+- **No pairing needed.** A key allowed once through "Allow USB debugging?" (over USB or TCP) is accepted on the
+  wireless debugging TLS port. Horizon OS has no pairing-code screen, so this is the only way in.
+- **One prompt per Wi-Fi network.** The first time wireless debugging turns on in a network, Horizon OS shows
+  "Allow wireless debugging on this network?" (`com.oculus.os.vrusb/.WifiDebuggingAlertActivity`) and keeps it off
+  until the wearer answers. Android remembers the answer per access point (BSSID), so a mesh network with several
+  access points may ask once per access point. Until it is answered, the boot run waits up to 10 minutes; after that,
+  press **Run now**. While the prompt is open, other apps do not launch.
+- **Wi-Fi only.** Wireless debugging needs a Wi-Fi connection: no Wi-Fi at boot means no adb over TCP until one
+  appears (the run waits 3 minutes for it).
+- **Android 14 limits when the app may start its service:** at boot and from the status screen. A broadcast from
+  `adb shell` cannot start it, so the adb trigger opens the status screen.
 
 ## Building
 
