@@ -50,6 +50,8 @@ on the headset.
      **Always allow on this network**.
 
    While one of these prompts is open, Horizon OS does not launch other apps.
+   Opening the app once matters: Android does not send `BOOT_COMPLETED` to an app that has never been opened, or
+   that was force-stopped, until it is opened again.
 4. The status screen should show the key as allowed, adb over Wi-Fi listening, and the awake override on. Unplug the
    cable. From now on, after each restart, `adb connect <headset-ip>:5555` works within a minute or so of boot.
 
@@ -143,6 +145,9 @@ Found on a Quest 3 (Horizon OS, Android 14):
   appears (the run waits 3 minutes for it).
 - **Android 14 limits when the app may start its service:** at boot, after an update, from the status screen or from
   `adb shell am start-foreground-service`. A broadcast from `adb shell` cannot start it.
+- **Open the app once after installing it, and after any Force stop.** Until then Android keeps it in the "stopped"
+  state and delivers no `BOOT_COMPLETED`, so nothing runs at boot (`adb shell dumpsys package
+  io.github.leonsilicon.questkeepalive | grep stopped=` shows it).
 - **Guardian blocks app launches.** While Horizon OS shows a Guardian dialog (headset off the head, dark room, lost
   tracking), it does not open apps, the status screen included. The boot run is a service and is not affected.
 
