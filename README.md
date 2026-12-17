@@ -4,6 +4,11 @@ A small open-source Android app for Meta Quest headsets (Quest 3, 3S and other H
 restart it turns **adb over Wi-Fi** back on (`adb tcpip 5555`) and keeps the headset **awake**, with no cable and
 no command from a computer. It is a free replacement for paid "automatic ADB over Wi-Fi" features.
 
+**One tap per restart.** Horizon OS asks "Allow wireless debugging on this network?" after every restart, even when
+"Always allow" was ticked before (see [Limits](#limits-on-horizon-os)). The app waits for that answer and does the
+rest by itself; the headset only needs someone to press **Allow** once after it starts. To skip that tap too, turn on
+the optional [prompt answerer](#optional-answer-the-prompt-automatically).
+
 ## Why
 
 Two things you set up over USB are lost every time a Quest restarts:
@@ -25,7 +30,7 @@ Quest Keepalive restores both at boot, from the headset itself.
 | `settings put system screen_off_timeout 2147483647` | kept | this app re-asserts it anyway |
 | `WRITE_SECURE_SETTINGS` granted to the app | kept | (one-time setup) |
 | The app's adb key ("Always allow") | kept | (one-time setup) |
-| "Always allow wireless debugging on this network" | kept, per network | (once per Wi-Fi network) |
+| "Always allow wireless debugging on this network" | **lost** (Horizon OS forgets it) | the wearer, one tap after each restart |
 
 ## One-time setup
 
@@ -46,15 +51,38 @@ on the headset.
 3. In the headset, open **Quest Keepalive** (Library → Unknown sources) and press **Run now**. Answer the prompts in
    the headset:
    - **"Allow USB debugging?"** for the app's own key: tick **Always allow from this computer**, then **Allow**.
-   - **"Allow wireless debugging on this network?"** (may appear now or at the first restart): tick
-     **Always allow on this network** before allowing. A plain Allow lasts only until the next restart, and then the
-     boot run waits for someone to answer the prompt again.
+   - **"Allow wireless debugging on this network?"** (appears after every restart, and may appear now): tick
+     **Always allow on this network** and press **Allow**. Horizon OS still asks again after the next restart.
 
    While one of these prompts is open, Horizon OS does not launch other apps.
    Opening the app once matters: Android does not send `BOOT_COMPLETED` to an app that has never been opened, or
    that was force-stopped, until it is opened again.
 4. The status screen should show the key as allowed, adb over Wi-Fi listening, and the awake override on. Unplug the
-   cable. From now on, after each restart, `adb connect <headset-ip>:5555` works within a minute or so of boot.
+   cable. From now on, after each restart, press **Allow** on the network prompt in the headset; a few seconds later
+   `adb connect <headset-ip>:5555` works. No cable or computer is needed.
+
+## Optional: answer the prompt automatically
+
+**Answer the wireless debugging prompt after a restart** (on the status screen, off by default) turns on a small
+accessibility service. While a run is waiting for "Allow wireless debugging on this network?", it ticks **Always allow
+on this network** and presses **Allow**, so a restart needs nobody at all.
+
+- It only receives events from Horizon's prompt app (`com.oculus.os.vrusb`), does nothing unless a run is waiting,
+  and acts only on a window with that prompt's exact title, checkbox and Allow button. It reads those texts from
+  `com.oculus.os.vrusb` itself, so it matches in any language and never answers "Allow USB debugging?" or any other
+  dialog.
+- **The trade-off:** wireless debugging then turns on in every Wi-Fi network the headset joins, public ones
+  included, with nobody asked. adbd still accepts only keys you allowed before, over TLS, and port 5555 still answers
+  only allowed keys, but anyone on that network can reach the port. Leave it off if the headset goes on networks you
+  do not trust.
+- The switch writes `enabled_accessibility_services` itself (`WRITE_SECURE_SETTINGS`). From a computer, the same is:
+
+  ```sh
+  adb shell settings put secure enabled_accessibility_services io.github.leonsilicon.questkeepalive/.PromptAnswerer
+  adb shell settings put secure accessibility_enabled 1
+  ```
+
+  (this replaces any other enabled accessibility service; the switch keeps them).
 
 ## How it works
 
@@ -113,6 +141,9 @@ Read this before installing.
 
 ## Uninstalling
 
+Turn off the prompt answerer first if you turned it on (or `adb shell settings delete secure
+enabled_accessibility_services` if it was the only accessibility service).
+
 ```sh
 adb uninstall io.github.leonsilicon.questkeepalive
 ```
@@ -138,23 +169,25 @@ Found on a Quest 3 (Horizon OS, Android 14):
   mDNS.
 - **No pairing needed.** A key allowed once through "Allow USB debugging?" (over USB or TCP) is accepted on the
   wireless debugging TLS port. Horizon OS has no pairing-code screen, so this is the only way in.
-- **One prompt per Wi-Fi network.** The first time wireless debugging turns on in a network, Horizon OS shows
-  "Allow wireless debugging on this network?" (`com.oculus.os.vrusb/.WifiDebuggingAlertActivity`) and keeps it off
-  until the wearer answers. Android remembers the answer per access point (BSSID), so a mesh network with several
-  access points may ask once per access point. Until it is answered, the boot run waits up to 10 minutes; after that,
-  press **Run now**. While the prompt is open, other apps do not launch.
+- **The network prompt comes back after every restart.** When wireless debugging turns on, Horizon OS shows "Allow
+  wireless debugging on this network?" (`com.oculus.os.vrusb/.WifiDebuggingAlertActivity`) and keeps it off until
+  the wearer answers. On stock Android, "Always allow on this network" stores the network (`dumpsys adb` lists it as
+  a `wifiAP`). Horizon OS stores it too, but after a restart the list is empty, so the prompt is shown again. Tested
+  on a Quest 3 on Horizon OS (Android 14): allowed at 15:52 and stored, restarted at 15:56, asked again. Nothing an
+  app may do without root keeps it, so a restart needs one tap in the headset. The boot run waits up to 2 hours for
+  it (with a notification), then the next display wake tries again, or the optional prompt answerer presses Allow
+  itself. While the prompt is open, other apps do not launch.
+- **Wireless debugging cannot be turned on without that prompt** other than by answering it in the headset. If a
+  computer runs `adb tcpip 5555` over USB while the run waits, the run uses that instead.
 - **Captive portals.** Wireless debugging only needs the headset to be associated with the Wi-Fi network, so the
   app works on a network with a sign-in page. But anything that needs the internet, such as Tailscale, stays offline
   until someone signs in again after the restart, so you cannot reach port 5555 over the tailnet until then.
-- **If nobody answers the network prompt at boot,** the boot run gives up after 10 minutes. With "Re-apply when the
-  headset wakes" on, the app tries again each time the display turns on, so putting the headset on and answering the
-  prompt is enough.
 - **Wi-Fi only.** Wireless debugging needs a Wi-Fi connection: no Wi-Fi at boot means no adb over TCP until one
   appears (the run waits 3 minutes for it).
 - **Android 14 limits when the app may start its service:** at boot, after an update, from the status screen or from
   `adb shell am start-foreground-service`. A broadcast from `adb shell` cannot start it.
-- **`BOOT_COMPLETED` arrives late:** about 90 seconds after the headset starts, so adb over Wi-Fi is back roughly
-  1.5 to 2 minutes after a restart.
+- **`BOOT_COMPLETED` timing:** it arrived 19 seconds after the headset started in recent tests (once about 90
+  seconds), so the network prompt shows within half a minute or so of a restart.
 - **Open the app once after installing it, and after any Force stop.** Until then Android keeps it in the "stopped"
   state and delivers no `BOOT_COMPLETED`, so nothing runs at boot (`adb shell dumpsys package
   io.github.leonsilicon.questkeepalive | grep stopped=` shows it).

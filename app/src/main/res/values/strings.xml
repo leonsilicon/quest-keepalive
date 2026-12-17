@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Quest Keepalive</string>
+    <string name="prompt_answerer_description">Answers only Horizon OS\'s "Allow wireless debugging on this network?" prompt (ticks "Always allow on this network", presses Allow), and only while Quest Keepalive is waiting for it after a restart. It never answers any other dialog, "Allow USB debugging?" included. Turn it off in Quest Keepalive.</string>
 </resources>

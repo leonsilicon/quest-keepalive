@@ -14,6 +14,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- To read the wireless debugging prompt's own strings, so PromptAnswerer matches it exactly in any language. -->
+    <queries>
+        <package android:name="com.oculus.os.vrusb" />
+    </queries>
+
     <application
         android:allowBackup="false"
         android:icon="@drawable/ic_launcher"
@@ -39,6 +44,20 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Re-enables adb over Wi-Fi and keeps the headset awake after it starts" />
+        </service>
+
+        <!-- Off unless turned on from the status screen; see PromptAnswerer. -->
+        <service
+            android:name=".PromptAnswerer"
+            android:exported="false"
+            android:label="Quest Keepalive: answer the wireless debugging prompt"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/prompt_answerer" />
         </service>
 
         <receiver

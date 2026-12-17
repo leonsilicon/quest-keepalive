@@ -41,7 +41,7 @@ class KeepaliveService : Service() {
         val forceTls = intent?.getBooleanExtra(EXTRA_FORCE_TLS, false) ?: false
         val prefs = Prefs(this)
         executor.execute {
-            val report = runCatching { Keeper(this).run(reason, authorizeSeconds, forceTls) }
+            val report = runCatching { Keeper(this, ::notify).run(reason, authorizeSeconds, forceTls) }
                 .onFailure { logWarn("run ($reason) crashed: $it") }
                 .getOrNull()
             val text = report?.let { Keeper.summary(it) } ?: "failed"
@@ -63,7 +63,7 @@ class KeepaliveService : Service() {
                 logInfo("display turned on: re-applying")
                 executor.execute {
                     wakeRunQueued.set(false)
-                    runCatching { notify(Keeper.summary(Keeper(context).run("wake", 0))) }
+                    runCatching { notify(Keeper.summary(Keeper(context, ::notify).run("wake", 0))) }
                 }
             }
         }

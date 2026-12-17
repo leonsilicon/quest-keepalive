@@ -18,7 +18,7 @@ import org.json.JSONObject
  *    (`adb_wifi_enabled`, allowed by WRITE_SECURE_SETTINGS), find its TLS port over mDNS, and let the core connect
  *    there with the same key, switch adbd to TCP 5555 (`adb tcpip 5555`) and send the awake commands.
  */
-class Keeper(private val context: Context) {
+class Keeper(private val context: Context, private val onProgress: (String) -> Unit = {}) {
     init {
         initLog(context)
     }
@@ -63,7 +63,11 @@ class Keeper(private val context: Context) {
         var report = JSONObject(Core.run(options(null, authorizeSeconds, forceTls)))
         if (report.optBoolean("needsTls")) {
             val port = wirelessDebuggingPort(::step)
-            if (port != null) {
+            if (port == null && tcpListening()) {
+                // Something else turned adb over TCP on while this run waited (adb tcpip over USB): use it.
+                step("tcp_opened_elsewhere", true, "port $TCP_PORT opened while waiting")
+                report = JSONObject(Core.run(options(null, authorizeSeconds, false)))
+            } else if (port != null) {
                 val second = JSONObject(Core.run(options(port, authorizeSeconds, forceTls)))
                 // Keep the first attempt's steps: they show adbd was not listening on TCP.
                 val first = report.getJSONArray("steps")
@@ -102,16 +106,12 @@ class Keeper(private val context: Context) {
         }
         step("wifi", true, "connected")
         if (!wirelessDebugging()) {
-            putGlobal(ADB_WIFI_ENABLED, "1")
-            // On a network the wearer has not allowed yet, Horizon OS asks "Allow wireless debugging on this
-            // network?" and keeps the setting off until they answer. Give them time; don't ask twice.
-            Thread.sleep(2_000)
-            if (!wirelessDebugging()) {
-                logWarn("wireless debugging is waiting for the wearer to allow this Wi-Fi network")
-                if (!waitFor(WEARER_WAIT_MS) { wirelessDebugging() }) {
-                    step("wireless_debugging", false, "this Wi-Fi network is not allowed yet: answer \"Allow wireless debugging on this network?\" in the headset (Always allow), then Run now")
-                    return null
-                }
+            // If the optional PromptAnswerer is on, it answers the prompt below; it does nothing unless armed.
+            PromptAnswerer.arm()
+            try {
+                if (!turnOnWirelessDebugging(step)) return null
+            } finally {
+                PromptAnswerer.disarm()
             }
         }
         step("wireless_debugging", true, "on")
@@ -157,6 +157,24 @@ class Keeper(private val context: Context) {
         Settings.Global.putString(resolver, name, value)
     }
 
+    /** Set `adb_wifi_enabled=1` and wait for Horizon OS to keep it on; false if the wearer never allows it. */
+    private fun turnOnWirelessDebugging(step: (String, Boolean, String) -> Unit): Boolean {
+        putGlobal(ADB_WIFI_ENABLED, "1")
+        // On a network not allowed yet (on Horizon OS: after every restart), Horizon asks "Allow wireless debugging
+        // on this network?" and keeps the setting off until it is answered. Give the wearer time; don't ask twice.
+        Thread.sleep(2_000)
+        PromptAnswerer.poke()
+        if (wirelessDebugging()) return true
+        logWarn("wireless debugging is waiting for the wearer to allow this Wi-Fi network")
+        onProgress("Waiting: answer \"Allow wireless debugging on this network?\" in the headset")
+        if (!waitFor(WEARER_WAIT_MS) { PromptAnswerer.poke(); wirelessDebugging() || tcpListening() }) {
+            step("wireless_debugging", false, "this Wi-Fi network is not allowed yet: answer \"Allow wireless debugging on this network?\" in the headset, then Run now")
+            return false
+        }
+        onProgress("Turning adb over Wi-Fi on")
+        return wirelessDebugging()
+    }
+
     private fun waitFor(timeoutMs: Long, condition: () -> Boolean): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (true) {
@@ -172,7 +190,8 @@ class Keeper(private val context: Context) {
         const val ADB_WIFI_ENABLED = "adb_wifi_enabled"
         const val ADB_ALLOWED_CONNECTION_TIME = "adb_allowed_connection_time"
         const val WIFI_WAIT_MS = 180_000L
-        const val WEARER_WAIT_MS = 600_000L
+        /** How long a run waits for the wearer to answer the network prompt (the service keeps running meanwhile). */
+        const val WEARER_WAIT_MS = 2 * 60 * 60_000L
         const val MDNS_WAIT_MS = 30_000L
 
         /** One line: the route on success, else the first failed step. */
