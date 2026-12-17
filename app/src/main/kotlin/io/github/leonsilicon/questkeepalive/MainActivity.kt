@@ -30,6 +30,7 @@ class MainActivity : Activity() {
     private lateinit var keeper: Keeper
     private lateinit var status: TextView
     private lateinit var report: TextView
+    private lateinit var log: TextView
     private val refresher = object : Runnable {
         override fun run() {
             refresh()
@@ -39,6 +40,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        initLog(this)
         prefs = Prefs(this)
         keeper = Keeper(this)
         val pad = (16 * resources.displayMetrics.density).toInt()
@@ -79,6 +81,10 @@ class MainActivity : Activity() {
         toggle("Stay on while charging, longest screen timeout", prefs::stayOn)
         toggle("Never expire adb authorizations", prefs::neverExpire)
         toggle("Re-apply when the headset wakes (keeps a notification)", prefs::watchWake)
+
+        heading("Log")
+        log = TextView(this).apply { textSize = 12f; typeface = Typeface.MONOSPACE }
+        column.addView(log)
 
         heading("Last run")
         report = TextView(this).apply { textSize = 13f; typeface = Typeface.MONOSPACE }
@@ -147,6 +153,7 @@ class MainActivity : Activity() {
             "Last boot run" to boot,
             "Last run" to if (last == null) "never" else "${ago(prefs.lastRunAt)} (${prefs.lastRunReason}): ${Keeper.summary(last)}",
         ).joinToString("\n") { (k, v) -> "$k: $v" }
+        log.text = readLog(40)
         report.visibility = if (last == null) View.GONE else View.VISIBLE
         if (last != null && !report.text.startsWith("Running") || last != null && prefs.lastRunAt > startedAt) {
             report.text = last.toString(2)

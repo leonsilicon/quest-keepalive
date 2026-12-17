@@ -7,6 +7,7 @@ import android.content.Intent
 /** Starts a run when the headset has started, and after the app is updated. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        initLog(context)
         logInfo("received ${intent.action}")
         if (!Prefs(context).runAtBoot) {
             logInfo("run at boot is off")

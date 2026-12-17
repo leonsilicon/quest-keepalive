@@ -80,7 +80,8 @@ transports, called from a small Rust library (`core/`) through JNI. Kotlin is us
 mDNS (`NsdManager`), the boot receiver, the service and the status screen. Pairing (`adb pair`) is not needed, which
 is why `adb_client`'s lack of on-device pairing does not matter.
 
-Every step is logged under one tag:
+Every step is logged under one tag, and to the app's `files/run.log` (shown on the status screen), because Horizon
+OS logs so much that logcat keeps only about a minute:
 
 ```sh
 adb logcat -s QuestKeepalive
@@ -145,6 +146,8 @@ Found on a Quest 3 (Horizon OS, Android 14):
   appears (the run waits 3 minutes for it).
 - **Android 14 limits when the app may start its service:** at boot, after an update, from the status screen or from
   `adb shell am start-foreground-service`. A broadcast from `adb shell` cannot start it.
+- **`BOOT_COMPLETED` arrives late:** about 90 seconds after the headset starts, so adb over Wi-Fi is back roughly
+  1.5 to 2 minutes after a restart.
 - **Open the app once after installing it, and after any Force stop.** Until then Android keeps it in the "stopped"
   state and delivers no `BOOT_COMPLETED`, so nothing runs at boot (`adb shell dumpsys package
   io.github.leonsilicon.questkeepalive | grep stopped=` shows it).

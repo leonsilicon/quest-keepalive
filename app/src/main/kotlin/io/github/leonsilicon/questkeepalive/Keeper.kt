@@ -19,6 +19,10 @@ import org.json.JSONObject
  *    there with the same key, switch adbd to TCP 5555 (`adb tcpip 5555`) and send the awake commands.
  */
 class Keeper(private val context: Context) {
+    init {
+        initLog(context)
+    }
+
     private val prefs = Prefs(context)
     private val resolver = context.contentResolver
 
@@ -33,7 +37,8 @@ class Keeper(private val context: Context) {
     /** Run every enabled action. [authorizeSeconds]: how long to wait for the wearer to allow the app's key. */
     @Synchronized
     fun run(reason: String, authorizeSeconds: Int, forceTls: Boolean = false): JSONObject {
-        logInfo("run ($reason) starts")
+        val startedUptime = android.os.SystemClock.elapsedRealtime() / 1000
+        logInfo("run ($reason) starts, ${startedUptime}s after the headset started")
         val steps = JSONArray()
         fun step(name: String, ok: Boolean, detail: String) {
             if (ok) logInfo("$name: ok $detail") else logWarn("$name: FAILED $detail")
@@ -77,6 +82,8 @@ class Keeper(private val context: Context) {
         report.put("steps", all)
         report.put("ok", report.optBoolean("ok") && (0 until steps.length()).all { steps.getJSONObject(it).getBoolean("ok") })
         report.put("reason", reason)
+        report.put("startedSecondsAfterBoot", startedUptime)
+        report.put("finishedSecondsAfterBoot", android.os.SystemClock.elapsedRealtime() / 1000)
         report.put("at", System.currentTimeMillis())
         record(reason, report)
         logInfo("run ($reason) ${if (report.getBoolean("ok")) "succeeded" else "failed"}: ${summary(report)}")

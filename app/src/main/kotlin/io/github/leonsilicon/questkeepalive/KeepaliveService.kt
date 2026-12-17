@@ -27,6 +27,7 @@ class KeepaliveService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        initLog(this)
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, "Keepalive", NotificationManager.IMPORTANCE_LOW),
