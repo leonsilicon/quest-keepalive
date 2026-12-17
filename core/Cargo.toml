@@ -1,0 +1,28 @@
+[package]
+name = "quest_keepalive_core"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+license = "MIT"
+description = "Connects a Meta Quest to its own adbd to turn adb over Wi-Fi back on and keep the headset awake"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The adb client: TCP and TLS (wireless debugging) transports, RSA auth, shell sessions.
+adb_client = { version = "=4.0.1", default-features = false }
+android_logger = "=0.15.1"
+jni = "=0.21.1"
+log = "=0.4.35"
+rand = { version = "=0.10.5", default-features = false, features = ["sys_rng"] }
+rsa = { version = "=0.10.0", default-features = false, features = ["encoding", "getrandom", "std"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+opt-level = "s"

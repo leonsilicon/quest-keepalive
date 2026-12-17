@@ -1,0 +1,62 @@
+name: Release
+
+# A tag v<major>.<minor>.<patch> builds the signed release APK and attaches it to a GitHub Release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    env:
+      NDK_VERSION: 28.2.13676358
+      CARGO_NDK_VERSION: 4.1.2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Rust for Android
+        run: |
+          rustup toolchain install stable --profile minimal --target aarch64-linux-android
+          cargo install cargo-ndk --locked --version "$CARGO_NDK_VERSION"
+
+      - name: Android NDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" > /dev/null
+
+      - name: Version from the tag
+        id: version
+        run: |
+          name="${GITHUB_REF_NAME#v}"
+          IFS=. read -r major minor patch <<< "${name%%-*}"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$((major * 1000000 + minor * 1000 + patch))" >> "$GITHUB_OUTPUT"
+
+      - name: Build the signed APK
+        env:
+          QK_KEYSTORE_BASE64: ${{ secrets.QK_KEYSTORE_BASE64 }}
+          QK_KEYSTORE_PASSWORD: ${{ secrets.QK_KEYSTORE_PASSWORD }}
+          QK_KEY_ALIAS: ${{ secrets.QK_KEY_ALIAS }}
+          QK_KEY_PASSWORD: ${{ secrets.QK_KEY_PASSWORD }}
+        run: |
+          export QK_KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
+          printf '%s' "$QK_KEYSTORE_BASE64" | base64 --decode > "$QK_KEYSTORE_FILE"
+          ./gradlew :app:assembleRelease --console=plain \
+            -PversionName="${{ steps.version.outputs.name }}" -PversionCode="${{ steps.version.outputs.code }}"
+          cp app/build/outputs/apk/release/app-release.apk "quest-keepalive-${{ steps.version.outputs.name }}.apk"
+          sha256sum "quest-keepalive-${{ steps.version.outputs.name }}.apk" > "quest-keepalive-${{ steps.version.outputs.name }}.apk.sha256"
+          rm -f "$QK_KEYSTORE_FILE"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --title "$GITHUB_REF_NAME" \
+            "quest-keepalive-${{ steps.version.outputs.name }}.apk" \
+            "quest-keepalive-${{ steps.version.outputs.name }}.apk.sha256"

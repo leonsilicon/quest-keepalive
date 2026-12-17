@@ -1,0 +1,147 @@
+# Quest Keepalive
+
+A small open-source Android app for Meta Quest headsets (Quest 3, 3S and other Horizon OS devices). After every
+restart it turns **adb over Wi-Fi** back on (`adb tcpip 5555`) and keeps the headset **awake**, with no cable and
+no command from a computer. It is a free replacement for paid "automatic ADB over Wi-Fi" features.
+
+## Why
+
+Two things you set up over USB are lost every time a Quest restarts:
+
+- **adb over TCP.** `adb tcpip 5555` puts adbd in TCP mode until the next restart. Without root, nothing on the
+  computer side can make it stick (`persist.adb.tcp.port` is refused), so after every restart you need the cable.
+- **The proximity override.** `am broadcast -a com.oculus.vrpowermanager.prox_close` makes the headset act as
+  worn, so it never sleeps when you take it off. Horizon OS clears it on restart.
+
+Quest Keepalive restores both at boot, from the headset itself.
+
+## What survives a restart
+
+| Setting | After a restart | Who restores it |
+| --- | --- | --- |
+| adb over TCP (`adb tcpip 5555`) | lost | this app, at boot |
+| Proximity override (`prox_close`) | lost | this app, at boot |
+| `svc power stayon true` (global `stay_on_while_plugged_in`) | kept | this app re-asserts it anyway |
+| `settings put system screen_off_timeout 2147483647` | kept | this app re-asserts it anyway |
+| `WRITE_SECURE_SETTINGS` granted to the app | kept | (one-time setup) |
+| The app's adb key ("Always allow") | kept | (one-time setup) |
+| "Always allow wireless debugging on this network" | kept, per network | (once per Wi-Fi network) |
+
+## One-time setup
+
+You need a computer with [platform-tools](https://developer.android.com/tools/releases/platform-tools) (`adb`), a USB
+cable, and [developer mode](https://developers.meta.com/horizon/documentation/native/android/mobile-device-setup/)
+on the headset.
+
+1. Download `quest-keepalive-<version>.apk` from the [latest release](https://github.com/leonsilicon/quest-keepalive/releases/latest).
+2. Plug the headset in and allow USB debugging in the headset if it asks. Then:
+
+   ```sh
+   adb install quest-keepalive-<version>.apk
+   adb shell pm grant io.github.leonsilicon.questkeepalive android.permission.WRITE_SECURE_SETTINGS
+   adb tcpip 5555
+   ```
+
+   The grant survives restarts. `adb tcpip 5555` lets the app reach adbd for its first connection.
+3. In the headset, open **Quest Keepalive** (Library → Unknown sources) and press **Run now**. Answer the prompts in
+   the headset:
+   - **"Allow USB debugging?"** for the app's own key: tick **Always allow from this computer**, then **Allow**.
+   - **"Allow wireless debugging on this network?"** (may appear now or at the first restart): choose
+     **Always allow on this network**.
+
+   While one of these prompts is open, Horizon OS does not launch other apps.
+4. The status screen should show the key as allowed, adb over Wi-Fi listening, and the awake override on. Unplug the
+   cable. From now on, after each restart, `adb connect <headset-ip>:5555` works within a minute or so of boot.
+
+## How it works
+
+The app talks adb to its own headset, the same trick [LADB](https://github.com/tytydraco/LADB) and
+[Shizuku](https://github.com/RikkaApps/Shizuku) use:
+
+1. **Its own adb key.** On first run it generates a 2048-bit RSA key in its private storage and connects to adbd on
+   `127.0.0.1:5555` (adbd is in TCP mode thanks to the setup's `adb tcpip 5555`). adbd shows the usual "Allow USB
+   debugging?" prompt for that key, and "Always allow" stores it in `/data/misc/adb/adb_keys`.
+2. **At boot** (`BOOT_COMPLETED`), a foreground service:
+   1. sets `adb_wifi_enabled=1` (Android 11+ wireless debugging), which `WRITE_SECURE_SETTINGS` allows;
+   2. finds adbd's TLS port through mDNS (`_adb-tls-connect._tcp`, only the service at the headset's own address);
+   3. connects to it with the same key. adbd's TLS server accepts any key in `adb_keys`, so no pairing code is
+      needed;
+   4. sends the `tcpip:5555` service request (exactly what `adb tcpip 5555` sends), which restarts adbd in TCP mode;
+   5. reconnects on `127.0.0.1:5555` and runs the shell commands: the `prox_close` broadcast,
+      `svc power stayon true` and the screen timeout. It also sets `adb_allowed_connection_time=0` ("Disable adb
+      authorization timeout"), so Android never forgets the key between restarts.
+3. With **Re-apply when the headset wakes** on, the service stays running (with a notification) and re-sends the
+   awake commands whenever the display turns back on.
+
+The adb client side is [`adb_client`](https://crates.io/crates/adb_client), a maintained Rust crate with TCP and TLS
+transports, called from a small Rust library (`core/`) through JNI. Kotlin is used only for Android APIs: settings,
+mDNS (`NsdManager`), the boot receiver, the service and the status screen. Pairing (`adb pair`) is not needed, which
+is why `adb_client`'s lack of on-device pairing does not matter.
+
+Every step is logged under one tag:
+
+```sh
+adb logcat -s QuestKeepalive
+```
+
+From a computer, you can also start a run, as "Run now" does (`--ez force_tls true` goes through wireless debugging
+even when adbd already listens on TCP). It opens the status screen, because Android 14 lets an app start its service
+only from the foreground or at boot:
+
+```sh
+adb shell am start -n io.github.leonsilicon.questkeepalive/.MainActivity --ez run true
+```
+
+## Security
+
+Read this before installing.
+
+- **The app holds shell-level adb access to your headset.** Its key is as powerful as a computer you allowed for USB
+  debugging: it can install apps, read app-shared storage, capture the screen and run any shell command. The key
+  lives in the app's private storage.
+- **adb over TCP has no encryption and accepts any allowed key from anywhere on the network.** While port 5555 is
+  open, anyone who can reach the headset can try to connect; an unknown computer still has to be allowed in the
+  headset, but a computer you allowed before needs nothing more. Use it on networks you trust, or reach the headset
+  over a private network such as [Tailscale](https://tailscale.com) instead of an open LAN.
+- **Wireless debugging stays on** after a run (it only accepts allowed keys, over TLS).
+- "Never expire adb authorizations" turns off Android's 7-day expiry for every allowed key, not only this app's.
+  Turn the toggle off if you do not want that; then the app's key expires if the headset is not restarted for 7 days.
+
+## Uninstalling
+
+```sh
+adb uninstall io.github.leonsilicon.questkeepalive
+```
+
+Then, to undo what it changed:
+
+```sh
+adb shell am broadcast -a com.oculus.vrpowermanager.automation_disable   # end the proximity override
+adb shell settings put global adb_wifi_enabled 0                         # wireless debugging off
+adb shell settings delete global adb_allowed_connection_time             # back to the 7-day expiry
+adb usb                                                                  # adbd back to USB only
+```
+
+The app's key stays in the headset's allowed list until you use **Revoke USB debugging authorizations** in the
+developer settings (on Quest: from the Meta Horizon phone app's developer mode settings, or a factory reset).
+
+## Limits on Horizon OS
+
+Being verified on a Quest 3 (Horizon OS, Android 14); this section lists what was found.
+
+## Building
+
+Requirements: JDK 17, the Android SDK with NDK 28.2.13676358, Rust with the `aarch64-linux-android` target and
+[`cargo-ndk`](https://github.com/bbqsrc/cargo-ndk) 4.1.2.
+
+```sh
+./gradlew :app:assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
+```
+
+Releases: pushing a tag `v<major>.<minor>.<patch>` runs `.github/workflows/release.yml`, which builds the release APK
+signed with the keystore from the repository secrets (`QK_KEYSTORE_BASE64`, `QK_KEYSTORE_PASSWORD`, `QK_KEY_ALIAS`,
+`QK_KEY_PASSWORD`) and attaches it to a GitHub Release.
+
+## License
+
+[MIT](LICENSE)
