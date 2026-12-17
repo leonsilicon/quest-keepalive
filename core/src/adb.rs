@@ -27,6 +27,12 @@ impl std::fmt::Display for ConnectError {
 
 const PROBE_TIMEOUT: Duration = Duration::from_millis(500);
 
+/// How long to leave the wearer with one "Allow USB debugging?" prompt before connecting again. adb_client waits
+/// 10 s for the answer on its connection; a later "Always allow" still stores the key (adbd only drops its reply for
+/// the closed connection), so the next attempt signs in without a prompt. Reconnecting sooner opens a new prompt
+/// each time and the wearer's Allow keeps landing on dead connections.
+const AUTH_RETRY: Duration = Duration::from_secs(30);
+
 /// The headset's own adbd, on its loopback address.
 fn loopback(port: u16) -> SocketAddr {
     (Ipv4Addr::LOCALHOST, port).into()
@@ -37,9 +43,10 @@ pub fn listening(port: u16) -> bool {
     TcpStream::connect_timeout(&loopback(port), PROBE_TIMEOUT).is_ok()
 }
 
-/// Connect to the headset's adbd on `port` with the key at `key_path`, retrying until `patience` runs out while the
-/// key is not authorized yet (the wearer may still be answering the "Allow debugging?" dialog). adb_client upgrades
-/// the connection to TLS when adbd asks for it, as the wireless debugging port does.
+/// Connect to the headset's adbd on `port` with the key at `key_path`, retrying every [`AUTH_RETRY`] until
+/// `patience` runs out while the key is not authorized yet (the wearer may still be answering the "Allow USB
+/// debugging?" prompt). adb_client upgrades the connection to TLS when adbd asks for it, as the wireless debugging
+/// port does.
 pub fn connect(port: u16, key_path: &Path, patience: Duration) -> Result<ADBTcpDevice, ConnectError> {
     let deadline = Instant::now() + patience;
     loop {
@@ -52,11 +59,14 @@ pub fn connect(port: u16, key_path: &Path, patience: Duration) -> Result<ADBTcpD
                 return Err(ConnectError::NotListening);
             }
             Err(e) => {
-                if Instant::now() >= deadline {
+                if Instant::now() + AUTH_RETRY > deadline {
                     return Err(ConnectError::NotAuthorized(e.to_string()));
                 }
-                log::info!("adbd on port {port} did not accept the key yet ({e}); retrying");
-                sleep(Duration::from_secs(3));
+                log::info!(
+                    "adbd on port {port} did not accept the key yet ({e}); trying again in {} s",
+                    AUTH_RETRY.as_secs()
+                );
+                sleep(AUTH_RETRY);
             }
         }
     }

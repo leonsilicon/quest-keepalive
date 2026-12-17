@@ -184,7 +184,8 @@ fn reach(options: &Options, report: &mut Report) -> Option<ADBTcpDevice> {
         if !listening(options.tcp_port) {
             continue;
         }
-        match connect(options.tcp_port, &options.key_path, Duration::from_secs(5)) {
+        // One attempt each time: the key is already trusted, so a failure here means adbd is still restarting.
+        match connect(options.tcp_port, &options.key_path, Duration::ZERO) {
             Ok(device) => {
                 report.route = Some("tls+tcpip".into());
                 report.step("reconnect_tcp", true, format!("127.0.0.1:{}", options.tcp_port));
