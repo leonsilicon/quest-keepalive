@@ -81,6 +81,26 @@ class MainActivity : Activity() {
         toggle("Stay on while charging, longest screen timeout", prefs::stayOn)
         toggle("Never expire adb authorizations", prefs::neverExpire)
         toggle("Re-apply when the headset wakes (keeps a notification)", prefs::watchWake)
+        toggle("Start Tailscale (if installed)", prefs::tailscale)
+
+        column.addView(Switch(this).apply {
+            text = "Press Allow on the wireless debugging prompt after a restart (accessibility service)"
+            textSize = 16f
+            isChecked = PromptTapper.isEnabled(this@MainActivity)
+            setPadding(0, pad / 2, 0, 0)
+            setOnCheckedChangeListener { button, checked ->
+                if (!PromptTapper.setEnabled(this@MainActivity, checked)) button.isChecked = !checked
+            }
+        })
+        column.addView(TextView(this).apply {
+            text = "Horizon OS forgets allowed Wi-Fi networks on every restart and asks \"Allow wireless debugging " +
+                "on this network?\" again. With this on, the app presses Allow itself while it waits for that " +
+                "prompt, so a restart needs nobody. It never answers any other prompt. Trade-off: wireless " +
+                "debugging then turns on in every Wi-Fi network the headset joins, public ones included; adb still " +
+                "accepts only keys you allowed before."
+            textSize = 13f
+            setPadding(0, 0, 0, pad / 2)
+        })
 
         heading("Log")
         log = TextView(this).apply { textSize = 12f; typeface = Typeface.MONOSPACE }

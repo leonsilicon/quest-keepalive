@@ -40,6 +40,11 @@ class KeepaliveService : Service() {
         val authorizeSeconds = intent?.getIntExtra(EXTRA_AUTHORIZE_SECONDS, 0) ?: 0
         val forceTls = intent?.getBooleanExtra(EXTRA_FORCE_TLS, false) ?: false
         val prefs = Prefs(this)
+        if (intent?.getBooleanExtra(EXTRA_WITHOUT_ADB, false) == true) {
+            // Only what the app can do itself (from a computer: --ez without_adb true), e.g. to test it.
+            executor.execute { runCatching { Keeper(this).applyWithoutAdb(reason) } }
+            return START_NOT_STICKY
+        }
         executor.execute {
             val report = runCatching { Keeper(this, ::notify).run(reason, authorizeSeconds, forceTls) }
                 .onFailure { logWarn("run ($reason) crashed: $it") }
@@ -105,6 +110,7 @@ class KeepaliveService : Service() {
         private const val EXTRA_REASON = "reason"
         private const val EXTRA_AUTHORIZE_SECONDS = "authorize_seconds"
         private const val EXTRA_FORCE_TLS = "force_tls"
+        private const val EXTRA_WITHOUT_ADB = "without_adb"
 
         /** Returns false when Android refuses to start the service (logged). */
         fun start(context: Context, reason: String, authorizeSeconds: Int, forceTls: Boolean = false): Boolean {

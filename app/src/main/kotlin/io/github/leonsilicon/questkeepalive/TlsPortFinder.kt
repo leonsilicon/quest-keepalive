@@ -33,12 +33,26 @@ class TlsPortFinder(context: Context) {
         }
         nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
         val deadline = System.currentTimeMillis() + timeoutMillis
+        // mDNS may still hold an old advertisement (a name ending in " (2)") whose port no longer listens, e.g.
+        // after wireless debugging was turned off and on: take only a port adbd is listening on, and resolve the
+        // services seen so far again until one is.
+        val seen = mutableListOf<NsdServiceInfo>()
+        var lastRetry = 0L
         try {
             while (System.currentTimeMillis() < deadline) {
-                val info = found.poll(500, TimeUnit.MILLISECONDS) ?: continue
-                resolve(info, own, resolved)
-                val port = resolved.poll(5, TimeUnit.SECONDS)
-                if (port != null) return port
+                val info = found.poll(500, TimeUnit.MILLISECONDS)
+                val toResolve = when {
+                    info != null -> listOf(info).also { seen += info }
+                    System.currentTimeMillis() - lastRetry > RETRY_MS && seen.isNotEmpty() ->
+                        seen.toList().also { lastRetry = System.currentTimeMillis() }
+                    else -> continue
+                }
+                for (service in toResolve) {
+                    resolve(service, own, resolved)
+                    val port = resolved.poll(5, TimeUnit.SECONDS) ?: continue
+                    if (Core.listening(port)) return port
+                    logInfo("mDNS: port $port is not listening (an old advertisement); looking further")
+                }
             }
             return null
         } finally {
@@ -69,5 +83,6 @@ class TlsPortFinder(context: Context) {
 
     companion object {
         const val SERVICE_TYPE = "_adb-tls-connect._tcp"
+        private const val RETRY_MS = 3_000L
     }
 }

@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Quest Keepalive</string>
+    <string name="prompt_tapper_description">Presses Allow on Horizon OS\'s "Allow wireless debugging on this network?" prompt after a restart, while Quest Keepalive is turning wireless debugging on. It taps by position (Horizon hides the prompt\'s contents) and only when that prompt is the window on screen; it never answers "Allow USB debugging?". Turn it off in Quest Keepalive.</string>
 </resources>

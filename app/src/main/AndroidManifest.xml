@@ -9,10 +9,25 @@
     <uses-permission
         android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
+    <!-- screen_off_timeout; allowed once over USB: adb shell appops set io.github.leonsilicon.questkeepalive WRITE_SETTINGS allow -->
+    <uses-permission
+        android:name="android.permission.WRITE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+    <!-- Optional, for PromptTapper; allowed once over USB: adb shell appops set io.github.leonsilicon.questkeepalive GET_USAGE_STATS allow -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- To start Tailscale at boot through its exported IPNReceiver. -->
+    <queries>
+        <package android:name="com.tailscale.ipn" />
+        <!-- Horizon's prompt app, whose window PromptTapper looks for. -->
+        <package android:name="com.oculus.os.vrusb" />
+    </queries>
 
     <application
         android:allowBackup="false"
@@ -39,6 +54,20 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Re-enables adb over Wi-Fi and keeps the headset awake after it starts" />
+        </service>
+
+        <!-- Off unless turned on from the status screen; see PromptTapper. -->
+        <service
+            android:name=".PromptTapper"
+            android:exported="false"
+            android:label="Quest Keepalive: press Allow on the wireless debugging prompt"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/prompt_tapper" />
         </service>
 
         <receiver

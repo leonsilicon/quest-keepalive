@@ -13,6 +13,7 @@ class Prefs(context: Context) {
     var stayOn by flag("stay_on", true)
     var neverExpire by flag("never_expire", true)
     var watchWake by flag("watch_wake", true)
+    var tailscale by flag("tailscale", true)
 
     var lastRunAt: Long
         get() = prefs.getLong("last_run_at", 0)
