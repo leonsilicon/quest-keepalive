@@ -6,8 +6,7 @@ no command from a computer. It is a free replacement for paid "automatic ADB ove
 
 **One tap per restart.** Horizon OS asks "Allow wireless debugging on this network?" after every restart, even when
 "Always allow" was ticked before (see [Limits](#limits-on-horizon-os)). The app waits for that answer and does the
-rest by itself; the headset only needs someone to press **Allow** once after it starts. To skip that tap too, turn on
-the optional [prompt answerer](#optional-answer-the-prompt-automatically).
+rest by itself; the headset only needs someone to press **Allow** once after it starts.
 
 ## Why
 
@@ -60,29 +59,6 @@ on the headset.
 4. The status screen should show the key as allowed, adb over Wi-Fi listening, and the awake override on. Unplug the
    cable. From now on, after each restart, press **Allow** on the network prompt in the headset; a few seconds later
    `adb connect <headset-ip>:5555` works. No cable or computer is needed.
-
-## Optional: answer the prompt automatically
-
-**Answer the wireless debugging prompt after a restart** (on the status screen, off by default) turns on a small
-accessibility service. While a run is waiting for "Allow wireless debugging on this network?", it ticks **Always allow
-on this network** and presses **Allow**, so a restart needs nobody at all.
-
-- It only receives events from Horizon's prompt app (`com.oculus.os.vrusb`), does nothing unless a run is waiting,
-  and acts only on a window with that prompt's exact title, checkbox and Allow button. It reads those texts from
-  `com.oculus.os.vrusb` itself, so it matches in any language and never answers "Allow USB debugging?" or any other
-  dialog.
-- **The trade-off:** wireless debugging then turns on in every Wi-Fi network the headset joins, public ones
-  included, with nobody asked. adbd still accepts only keys you allowed before, over TLS, and port 5555 still answers
-  only allowed keys, but anyone on that network can reach the port. Leave it off if the headset goes on networks you
-  do not trust.
-- The switch writes `enabled_accessibility_services` itself (`WRITE_SECURE_SETTINGS`). From a computer, the same is:
-
-  ```sh
-  adb shell settings put secure enabled_accessibility_services io.github.leonsilicon.questkeepalive/.PromptAnswerer
-  adb shell settings put secure accessibility_enabled 1
-  ```
-
-  (this replaces any other enabled accessibility service; the switch keeps them).
 
 ## How it works
 
@@ -141,9 +117,6 @@ Read this before installing.
 
 ## Uninstalling
 
-Turn off the prompt answerer first if you turned it on (or `adb shell settings delete secure
-enabled_accessibility_services` if it was the only accessibility service).
-
 ```sh
 adb uninstall io.github.leonsilicon.questkeepalive
 ```
@@ -175,8 +148,11 @@ Found on a Quest 3 (Horizon OS, Android 14):
   a `wifiAP`). Horizon OS stores it too, but after a restart the list is empty, so the prompt is shown again. Tested
   on a Quest 3 on Horizon OS (Android 14): allowed at 15:52 and stored, restarted at 15:56, asked again. Nothing an
   app may do without root keeps it, so a restart needs one tap in the headset. The boot run waits up to 2 hours for
-  it (with a notification), then the next display wake tries again, or the optional prompt answerer presses Allow
-  itself. While the prompt is open, other apps do not launch.
+  it (with a notification), then the next display wake tries again. While the prompt is open, other apps do not launch.
+- **Nothing on the headset can answer that prompt for you.** An accessibility service cannot see it: with the
+  headset off the head (as at boot) accessibility lists no windows, and even when the prompt is focused its window
+  exposes no content (`uiautomator dump` fails the same way). Calling adb's own "allow" API needs `MANAGE_DEBUGGING`,
+  which only system apps hold.
 - **Wireless debugging cannot be turned on without that prompt** other than by answering it in the headset. If a
   computer runs `adb tcpip 5555` over USB while the run waits, the run uses that instead.
 - **Captive portals.** Wireless debugging only needs the headset to be associated with the Wi-Fi network, so the

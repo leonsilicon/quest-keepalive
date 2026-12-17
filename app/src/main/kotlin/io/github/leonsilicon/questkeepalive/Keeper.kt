@@ -105,15 +105,7 @@ class Keeper(private val context: Context, private val onProgress: (String) -> U
             return null
         }
         step("wifi", true, "connected")
-        if (!wirelessDebugging()) {
-            // If the optional PromptAnswerer is on, it answers the prompt below; it does nothing unless armed.
-            PromptAnswerer.arm()
-            try {
-                if (!turnOnWirelessDebugging(step)) return null
-            } finally {
-                PromptAnswerer.disarm()
-            }
-        }
+        if (!wirelessDebugging() && !turnOnWirelessDebugging(step)) return null
         step("wireless_debugging", true, "on")
         val port = TlsPortFinder(context).find(MDNS_WAIT_MS)
         if (port == null) {
@@ -163,11 +155,10 @@ class Keeper(private val context: Context, private val onProgress: (String) -> U
         // On a network not allowed yet (on Horizon OS: after every restart), Horizon asks "Allow wireless debugging
         // on this network?" and keeps the setting off until it is answered. Give the wearer time; don't ask twice.
         Thread.sleep(2_000)
-        PromptAnswerer.poke()
         if (wirelessDebugging()) return true
         logWarn("wireless debugging is waiting for the wearer to allow this Wi-Fi network")
         onProgress("Waiting: answer \"Allow wireless debugging on this network?\" in the headset")
-        if (!waitFor(WEARER_WAIT_MS) { PromptAnswerer.poke(); wirelessDebugging() || tcpListening() }) {
+        if (!waitFor(WEARER_WAIT_MS) { wirelessDebugging() || tcpListening() }) {
             step("wireless_debugging", false, "this Wi-Fi network is not allowed yet: answer \"Allow wireless debugging on this network?\" in the headset, then Run now")
             return false
         }
