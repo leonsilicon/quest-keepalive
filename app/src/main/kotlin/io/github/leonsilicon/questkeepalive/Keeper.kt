@@ -71,7 +71,7 @@ class Keeper(private val context: Context, private val onProgress: (String) -> U
                 step("tcp_opened_elsewhere", true, "port $TCP_PORT opened while waiting")
                 report = JSONObject(Core.run(options(null, authorizeSeconds, false)))
             } else if (port != null) {
-                val second = JSONObject(Core.run(options(port, authorizeSeconds, forceTls)))
+                val second = connectTls(port, authorizeSeconds, forceTls)
                 // Keep the first attempt's steps: they show adbd was not listening on TCP.
                 val first = report.getJSONArray("steps")
                 val merged = JSONArray()
@@ -101,6 +101,23 @@ class Keeper(private val context: Context, private val onProgress: (String) -> U
     fun applyWithoutAdb(reason: String) {
         withoutAdb { name, ok, detail ->
             if (ok) logInfo("$name ($reason): ok $detail") else logWarn("$name ($reason): FAILED $detail")
+        }
+    }
+
+    /**
+     * Let the core connect to the wireless debugging port. Right after wireless debugging turns on (as at boot), adbd's
+     * TLS server resets connections for a few seconds even for an allowed key, so try again for a while then.
+     */
+    private fun connectTls(port: Int, authorizeSeconds: Int, forceTls: Boolean): JSONObject {
+        val deadline = System.currentTimeMillis() + TLS_RETRY_MS
+        while (true) {
+            val report = JSONObject(Core.run(options(port, authorizeSeconds, forceTls)))
+            val steps = report.getJSONArray("steps")
+            val tlsFailed = (0 until steps.length()).map { steps.getJSONObject(it) }
+                .any { it.getString("name") == "connect_tls" && !it.getBoolean("ok") }
+            if (!tlsFailed || System.currentTimeMillis() + TLS_RETRY_EVERY_MS > deadline) return report
+            logInfo("adbd's wireless debugging port is not ready yet; trying again in ${TLS_RETRY_EVERY_MS / 1000} s")
+            Thread.sleep(TLS_RETRY_EVERY_MS)
         }
     }
 
@@ -229,6 +246,8 @@ class Keeper(private val context: Context, private val onProgress: (String) -> U
         const val REASON_BOOT = "boot"
         const val ADB_WIFI_ENABLED = "adb_wifi_enabled"
         const val TAP_EVERY_MS = 3_000L
+        const val TLS_RETRY_MS = 60_000L
+        const val TLS_RETRY_EVERY_MS = 3_000L
         const val PROX_CLOSE = "com.oculus.vrpowermanager.prox_close"
         const val STAY_ON = "stay_on_while_plugged_in"
         /** AC, USB, wireless and dock: what `svc power stayon true` sets on Android 14. */
