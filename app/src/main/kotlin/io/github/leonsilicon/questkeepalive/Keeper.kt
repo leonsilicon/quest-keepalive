@@ -219,10 +219,17 @@ class Keeper(private val context: Context, private val onProgress: (String) -> U
         logWarn("wireless debugging is waiting for the wearer to allow this Wi-Fi network")
         onProgress("Waiting: answer \"Allow wireless debugging on this network?\" in the headset")
         var lastPress = 0L
+        var lastAsk = System.currentTimeMillis()
         if (!waitFor(WEARER_WAIT_MS) {
                 // With the optional PromptTapper on, press Allow ourselves (at most every few seconds).
                 val now = System.currentTimeMillis()
                 if (now - lastPress > PRESS_EVERY_MS && !wirelessDebugging() && PromptTapper.pressAllow()) lastPress = now
+                // Horizon's shell can take the focus from the prompt as it opens. Asking again gives it back.
+                if (now - lastAsk > ASK_EVERY_MS && !wirelessDebugging() && PromptTapper.lacksFocus()) {
+                    logInfo("the prompt lacks the focus: asking again")
+                    putGlobal(ADB_WIFI_ENABLED, "1")
+                    lastAsk = now
+                }
                 wirelessDebugging() || (acceptTcp && tcpListening())
             }) {
             step("wireless_debugging", false, "this Wi-Fi network is not allowed yet: answer \"Allow wireless debugging on this network?\" in the headset, then Run now")
@@ -246,6 +253,7 @@ class Keeper(private val context: Context, private val onProgress: (String) -> U
         const val REASON_BOOT = "boot"
         const val ADB_WIFI_ENABLED = "adb_wifi_enabled"
         const val PRESS_EVERY_MS = 3_000L
+        const val ASK_EVERY_MS = 5_000L
         const val TLS_RETRY_MS = 60_000L
         const val TLS_RETRY_EVERY_MS = 3_000L
         const val PROX_CLOSE = "com.oculus.vrpowermanager.prox_close"

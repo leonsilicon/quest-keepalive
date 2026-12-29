@@ -34,6 +34,9 @@ import android.view.accessibility.AccessibilityWindowInfo
 class PromptTapper : AccessibilityService() {
     override fun onServiceConnected() {
         initLog(this)
+        // Android keeps the list of windows until a "windows changed" event, which names no package, so this service's
+        // package filter drops it: the prompt would keep the focus, or lack it, as when the list was first read.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setCacheEnabled(false)
         instance = this
         logInfo("prompt tapper: on")
     }
@@ -54,7 +57,10 @@ class PromptTapper : AccessibilityService() {
         // The buttons are stacked: Allow, Cancel, Always allow on this network. The first arrow key gives a button the
         // focus, and going up further than there are buttons ends on Allow wherever it was.
         repeat(BUTTONS) {
-            if (!performGlobalAction(GLOBAL_ACTION_DPAD_UP)) return false
+            if (!performGlobalAction(GLOBAL_ACTION_DPAD_UP)) {
+                logWarn("prompt tapper: Horizon OS refused an arrow key")
+                return false
+            }
             Thread.sleep(KEY_MS)
         }
         // The prompt may have been answered meanwhile, and the key would press something else.
@@ -65,6 +71,9 @@ class PromptTapper : AccessibilityService() {
     }
 
     private fun promptReady() = wifiPromptShowing() && promptWindow()?.isFocused == true
+
+    /** Whether the prompt is on screen while something else has the focus, so that no key would reach it. */
+    private fun lacksFocus() = wifiPromptShowing() && promptWindow()?.isFocused == false
 
     /** Whether the prompt app's latest activity event is the wireless debugging prompt resuming. */
     private fun wifiPromptShowing(): Boolean {
@@ -108,6 +117,9 @@ class PromptTapper : AccessibilityService() {
 
         /** Press Allow if the service is on and the prompt is showing; false otherwise. Not for the main thread. */
         fun pressAllow(): Boolean = instance?.pressAllow() ?: false
+
+        /** Whether the service is on and the prompt is showing without the focus. */
+        fun lacksFocus(): Boolean = instance?.lacksFocus() ?: false
 
         private fun component(context: Context) = ComponentName(context, PromptTapper::class.java).flattenToString()
 
