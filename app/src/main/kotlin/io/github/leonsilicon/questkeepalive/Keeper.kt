@@ -228,7 +228,9 @@ class Keeper(private val context: Context, private val onProgress: (String) -> U
                 if (now - lastAsk > ASK_EVERY_MS && !wirelessDebugging() && PromptTapper.lacksFocus()) {
                     logInfo("the prompt lacks the focus: asking again")
                     putGlobal(ADB_WIFI_ENABLED, "1")
-                    lastAsk = now
+                    // The setting reads 1 until Horizon turns it back off to ask.
+                    Thread.sleep(2_000)
+                    lastAsk = System.currentTimeMillis()
                 }
                 wirelessDebugging() || (acceptTcp && tcpListening())
             }) {
