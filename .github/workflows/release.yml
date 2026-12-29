@@ -19,6 +19,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Any of these makes Android filter all input while the accessibility service is on, which breaks Horizon OS's clicks.
+      - name: No accessibility service may filter input
+        run: |
+          if grep -rnE '(canPerformGestures|canRequestTouchExplorationMode|canRequestFilterKeyEvents|canControlMagnification)="' app/src; then
+            echo "::error::This breaks clicks on the whole headset. See PromptTapper."
+            exit 1
+          fi
+
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin

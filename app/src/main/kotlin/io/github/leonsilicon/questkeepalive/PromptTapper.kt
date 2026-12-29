@@ -1,13 +1,11 @@
 package io.github.leonsilicon.questkeepalive
 
 import android.accessibilityservice.AccessibilityService
-import android.accessibilityservice.GestureDescription
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.ComponentName
 import android.content.Context
-import android.graphics.Path
-import android.graphics.Rect
+import android.os.Build
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
@@ -17,12 +15,16 @@ import android.view.accessibility.AccessibilityWindowInfo
  * which Horizon shows after every restart because it forgets allowed networks.
  *
  * Horizon does not expose that prompt's contents to accessibility (its window has no root node), so this service
- * cannot read it. It taps the Allow button by position instead, and only when all of these hold:
+ * cannot read it. It moves the prompt's focus to Allow with arrow keys and presses it, only when all of these hold:
  * - a run is waiting for wireless debugging ([armed]), which it turned on itself;
  * - the last activity `com.oculus.os.vrusb` resumed is `WifiDebuggingAlertActivity`, read from usage stats (never
  *   "Allow USB debugging?", which lives in the same app). Horizon sends no accessibility events for these prompts,
  *   so usage stats are the only place that names the activity; the GET_USAGE_STATS app op is allowed at setup;
- * - that app's window is on screen; its bounds place the button.
+ * - that app's window has the focus, so the keys go to it.
+ *
+ * It must never use gestures. A service that can perform them makes Android send all input through its accessibility
+ * input filter while the service is on, and Horizon OS's clicks (such as the volume button's) then stop working
+ * everywhere. Key presses through [performGlobalAction] need no such capability.
  *
  * It presses Allow (this network, this time), not "Always allow": Horizon forgets that anyway.
  *
@@ -45,24 +47,24 @@ class PromptTapper : AccessibilityService() {
         super.onDestroy()
     }
 
-    /** Tap Allow if the wireless debugging prompt is the window on screen; true if a tap was sent. */
-    fun tapAllow(): Boolean {
-        if (!wifiPromptShowing()) return false
-        val window = promptWindow() ?: return false
-        val bounds = Rect().also { window.getBoundsInScreen(it) }
-        if (bounds.isEmpty) return false
-        // The prompt is an AlertDialog laid out in an 800x560 window, buttons stacked: Allow, Don't allow,
-        // Always allow on this network. Allow's centre is at (400, 362) in that layout; scale to the actual bounds.
-        val x = bounds.left + bounds.width() * ALLOW_X / LAYOUT_WIDTH
-        val y = bounds.top + bounds.height() * ALLOW_Y / LAYOUT_HEIGHT
-        val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(Path().apply { moveTo(x, y) }, 0, TAP_MS))
-            .setDisplayId(window.displayId)
-            .build()
-        val sent = dispatchGesture(gesture, null, null)
-        logInfo("prompt tapper: tapping Allow at (${x.toInt()}, ${y.toInt()}) on display ${window.displayId}: $sent")
+    /** Press Allow if the wireless debugging prompt has the focus; true if the keys were sent. */
+    fun pressAllow(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        if (!promptReady()) return false
+        // The buttons are stacked: Allow, Cancel, Always allow on this network. The first arrow key gives a button the
+        // focus, and going up further than there are buttons ends on Allow wherever it was.
+        repeat(BUTTONS) {
+            if (!performGlobalAction(GLOBAL_ACTION_DPAD_UP)) return false
+            Thread.sleep(KEY_MS)
+        }
+        // The prompt may have been answered meanwhile, and the key would press something else.
+        if (!promptReady()) return false
+        val sent = performGlobalAction(GLOBAL_ACTION_DPAD_CENTER)
+        logInfo("prompt tapper: pressing Allow: $sent")
         return sent
     }
+
+    private fun promptReady() = wifiPromptShowing() && promptWindow()?.isFocused == true
 
     /** Whether the prompt app's latest activity event is the wireless debugging prompt resuming. */
     private fun wifiPromptShowing(): Boolean {
@@ -93,11 +95,8 @@ class PromptTapper : AccessibilityService() {
         private const val PROMPT_PACKAGE = "com.oculus.os.vrusb"
         private const val PROMPT_ACTIVITY = "com.oculus.os.vrusb.WifiDebuggingAlertActivity"
         private const val PROMPT_LABEL = "VrUsb"
-        private const val LAYOUT_WIDTH = 800f
-        private const val LAYOUT_HEIGHT = 560f
-        private const val ALLOW_X = 400f
-        private const val ALLOW_Y = 362f
-        private const val TAP_MS = 60L
+        private const val BUTTONS = 3
+        private const val KEY_MS = 100L
         private const val USAGE_WINDOW_MS = 6 * 60 * 60_000L
         private val ACTIVITY_EVENTS = setOf(
             UsageEvents.Event.ACTIVITY_RESUMED,
@@ -107,8 +106,8 @@ class PromptTapper : AccessibilityService() {
 
         @Volatile private var instance: PromptTapper? = null
 
-        /** Tap Allow if the service is on and the prompt is showing; false otherwise. */
-        fun tapAllow(): Boolean = instance?.tapAllow() ?: false
+        /** Press Allow if the service is on and the prompt is showing; false otherwise. Not for the main thread. */
+        fun pressAllow(): Boolean = instance?.pressAllow() ?: false
 
         private fun component(context: Context) = ComponentName(context, PromptTapper::class.java).flattenToString()
 

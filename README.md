@@ -76,14 +76,14 @@ on the headset.
 
 **Press Allow on the wireless debugging prompt after a restart** (status screen, off by default) turns on a small
 accessibility service, `PromptTapper`. Horizon OS does not show that prompt's contents to accessibility services (its
-window has no root node), so the service cannot read it; it taps the **Allow** button by position. It taps only when:
+window has no root node), so the service cannot read it; it moves the focus to **Allow** with arrow keys and presses it. It does so only when:
 
 - a run is waiting for wireless debugging, which the run turned on itself;
 - the prompt app's (`com.oculus.os.vrusb`) latest resumed activity is `WifiDebuggingAlertActivity`, read from usage
   stats (this is why it needs `GET_USAGE_STATS`); it never answers "Allow USB debugging?", which lives in the same
   app;
-- that app's window is on screen. At boot nobody wears the headset and nothing is on screen, so the run sends the
-  proximity override first; the prompt then shows and takes the tap.
+- that app's window has the focus. At boot nobody wears the headset and nothing is on screen, so the run sends the
+  proximity override first; the prompt then shows and takes the keys.
 
 It presses **Allow** (this time), not "Always allow on this network": Horizon OS forgets that anyway.
 
@@ -92,9 +92,12 @@ ones included, and nobody is asked. adbd still accepts only keys you allowed bef
 needs an allowed key, but anyone on that network can reach those ports. Leave it off if the headset goes on networks
 you do not trust.
 
-The button's position comes from the prompt's layout on Horizon OS (Android 14, an 800×560 dialog with Allow, Don't
-allow and Always allow stacked); a Horizon update that changes that layout would make the tap miss, which leaves the
-prompt open as if the tapper were off.
+**It never uses gestures.** Up to 0.2.0 it tapped the button. For a service that can perform gestures, Android sends all
+input through its accessibility input filter (`dumpsys input` says `InputFilterEnabled: true`) for as long as the
+service is on, and Horizon OS's clicks, such as the volume button's, stopped working everywhere. The keys need no such
+capability, and the release workflow refuses a build that declares it.
+
+The keys rely on Allow being the topmost of the prompt's three stacked buttons (Horizon OS on Android 14).
 
 ## How it works
 
@@ -196,7 +199,7 @@ Found on a Quest 3 (Horizon OS, Android 14):
   answer (with a notification), then the next display wake tries again. While the prompt is open, other apps do not
   launch.
 - **The prompt hides its contents from accessibility services** (its window has no root node; `uiautomator dump`
-  fails the same way), and sends them no events. Hence the tapper presses by position and identifies the prompt
+  fails the same way), and sends them no events. Hence the tapper uses arrow keys and identifies the prompt
   through usage stats. Calling adb's own "allow" API instead needs `MANAGE_DEBUGGING`, which only system apps hold.
 - **Nothing else turns adbd's TCP mode on at boot:** the shell may not set `persist.adb.tcp.port`, `cmd adb` has only
   status commands, and there is no Horizon setting for it. If a computer runs `adb tcpip 5555` over USB while the run
